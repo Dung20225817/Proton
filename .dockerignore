@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment file (chứa API key – KHÔNG bao giờ đưa vào image)
+.env
+
+# IDE / Editor
+.vscode/
+.idea/
+*.code-workspace
+
+# Git
+.git/
+.gitignore
+
+# Docker
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# Docs (không cần trong image)
+README.md
+CONFIG.md
+PROMPT_PIPELINE.md
+
+# Test / output files
+*.csv
+*.xlsx
+ragas_result_*.xlsx
+
+# OS
+.DS_Store
+Thumbs.db

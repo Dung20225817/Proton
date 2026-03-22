@@ -1,0 +1,30 @@
+# Python cache and bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Build and test artifacts
+*.log
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# IDE/editor artifacts
+.vscode/
+.idea/
+
+# Runtime generated data
+data/crawler/outputs/
+data/crawler/uploads/
+
+data/samples/build.log

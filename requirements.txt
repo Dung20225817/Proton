@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pandas
+openpyxl
+ragas
+openai
+langchain-openai
+sentence-transformers
+jinja2
+python-dotenv
+aiofiles
+playwright

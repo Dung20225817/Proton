@@ -1,0 +1,1590 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Chatbot QA Studio</title>
+  <meta name="description" content="Tự động đánh giá chất lượng Chatbot với thư viện RAGAS – Faithfulness, Answer Relevancy, Fluency." />
+  <style>
+    /* ================================================================
+       DESIGN TOKENS
+       ================================================================ */
+    :root {
+      --bg-deep:       #090e1a;
+      --bg-card:       rgba(255,255,255,0.04);
+      --bg-card-hover: rgba(255,255,255,0.07);
+      --border:        rgba(255,255,255,0.08);
+      --border-focus:  rgba(100,210,255,0.5);
+
+      --accent-1: #4f8ef7;
+      --accent-2: #7c3aed;
+      --accent-g:  linear-gradient(135deg, #4f8ef7 0%, #7c3aed 100%);
+
+      --text-primary:   #f0f4ff;
+      --text-secondary: #8b9bb8;
+      --text-muted:     #5a6a85;
+
+      --success: #22c55e;
+      --warn:    #f59e0b;
+      --danger:  #ef4444;
+
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 22px;
+
+      --shadow-card: 0 8px 40px rgba(0,0,0,0.5);
+      --shadow-glow: 0 0 40px rgba(79,142,247,0.18);
+
+      --font: 'Segoe UI', system-ui, sans-serif;
+      --mono: 'Cascadia Code', 'Fira Code', 'Courier New', monospace;
+    }
+
+    /* ================================================================
+       RESET & BASE
+       ================================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg-deep);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ================================================================
+       BACKGROUND DECORATION
+       ================================================================ */
+    body::before {
+      content: '';
+      position: fixed;
+      top: -30%;
+      left: -20%;
+      width: 70vw;
+      height: 70vw;
+      background: radial-gradient(circle, rgba(79,142,247,0.07) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::after {
+      content: '';
+      position: fixed;
+      bottom: -30%;
+      right: -20%;
+      width: 60vw;
+      height: 60vw;
+      background: radial-gradient(circle, rgba(124,58,237,0.07) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ================================================================
+       LAYOUT
+       ================================================================ */
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+
+    /* ================================================================
+       HEADER
+       ================================================================ */
+    .header {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+    .header .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(79,142,247,0.12);
+      border: 1px solid rgba(79,142,247,0.25);
+      border-radius: 999px;
+      padding: 6px 16px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-1);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 20px;
+    }
+    .header .badge .dot {
+      width: 6px; height: 6px;
+      background: var(--accent-1);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity:1; transform:scale(1); }
+      50%      { opacity:0.5; transform:scale(1.4); }
+    }
+    .header h1 {
+      font-size: clamp(26px, 5vw, 42px);
+      font-weight: 700;
+      background: var(--accent-g);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1.2;
+      margin-bottom: 12px;
+    }
+    .header p {
+      color: var(--text-secondary);
+      font-size: 15px;
+      line-height: 1.6;
+      max-width: 560px;
+      margin: 0 auto;
+    }
+
+    /* ================================================================
+       CARD
+       ================================================================ */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 32px;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: var(--shadow-card);
+      transition: border-color 0.3s, box-shadow 0.3s;
+      margin-bottom: 20px;
+    }
+    .card:hover { border-color: rgba(255,255,255,0.12); box-shadow: var(--shadow-glow); }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-title .icon {
+      width: 28px; height: 28px;
+      background: var(--accent-g);
+      border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px;
+    }
+
+    /* ================================================================
+       FORM ELEMENTS
+       ================================================================ */
+    .form-group { margin-bottom: 18px; }
+    .form-group:last-child { margin-bottom: 0; }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+    label span.required { color: var(--danger); margin-left: 3px; }
+
+    input[type="text"], input[type="password"], select {
+      width: 100%;
+      background: #1a2236;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 11px 14px;
+      color: var(--text-primary);
+      font-family: var(--mono);
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    select {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238b9bb8' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      padding-right: 34px;
+    }
+    select option {
+      background: #1a2236;
+      color: #f0f4ff;
+    }
+    input:focus, select:focus {
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px rgba(79,142,247,0.12);
+      background: #1e2840;
+    }
+    input::placeholder { color: var(--text-muted); }
+
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 560px) { .row-2 { grid-template-columns: 1fr; } }
+
+    /* ================================================================
+       UPLOAD ZONE
+       ================================================================ */
+    #drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius-md);
+      padding: 44px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.25s, background 0.25s, transform 0.2s;
+      position: relative;
+    }
+    #drop-zone.drag-over {
+      border-color: var(--accent-1);
+      background: rgba(79,142,247,0.06);
+      transform: scale(1.01);
+    }
+    #drop-zone.has-file {
+      border-color: var(--success);
+      background: rgba(34,197,94,0.05);
+    }
+    #drop-zone input[type="file"] {
+      position: absolute; inset: 0;
+      opacity: 0; cursor: pointer;
+      width: 100%; height: 100%;
+    }
+    .upload-icon {
+      font-size: 40px;
+      margin-bottom: 12px;
+      display: block;
+      transition: transform 0.3s;
+    }
+    #drop-zone:hover .upload-icon { transform: translateY(-4px); }
+    .upload-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+    .upload-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .upload-sub strong { color: var(--accent-1); }
+
+    #file-info {
+      display: none;
+      margin-top: 14px;
+      background: rgba(34,197,94,0.1);
+      border: 1px solid rgba(34,197,94,0.25);
+      border-radius: var(--radius-sm);
+      padding: 10px 16px;
+      font-size: 13px;
+      color: var(--success);
+      gap: 8px;
+      align-items: center;
+    }
+    #file-info.show { display: flex; }
+
+    /* ================================================================
+       METRICS PILLS
+       ================================================================ */
+    .metrics-grid {
+      display: flex; flex-wrap: wrap; gap: 10px;
+    }
+    .metric-pill {
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(79,142,247,0.1);
+      border: 1px solid rgba(79,142,247,0.2);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-1);
+    }
+    .metric-pill .check { color: var(--success); font-size: 13px; }
+
+    /* ================================================================
+       BUTTON
+       ================================================================ */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 14px 28px;
+      border-radius: var(--radius-md);
+      font-size: 15px;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
+      letter-spacing: 0.02em;
+      width: 100%;
+    }
+    .btn-primary {
+      background: var(--accent-g);
+      color: #fff;
+      box-shadow: 0 4px 24px rgba(79,142,247,0.35);
+    }
+    .btn-primary:hover:not(:disabled) {
+      opacity: 0.9;
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px rgba(79,142,247,0.5);
+    }
+    .btn-primary:active:not(:disabled) { transform: translateY(0); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-secondary {
+      background: rgba(34,197,94,0.12);
+      border: 1px solid rgba(34,197,94,0.3);
+      color: var(--success);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: rgba(34,197,94,0.2);
+      transform: translateY(-1px);
+    }
+    .btn-inline {
+      width: auto;
+      padding: 10px 14px;
+      font-size: 13px;
+    }
+
+    /* ================================================================
+       PROGRESS
+       ================================================================ */
+    #progress-section {
+      display: none;
+    }
+    #progress-section.show { display: block; }
+
+    .progress-wrap {
+      margin-bottom: 14px;
+    }
+    .progress-label {
+      display: flex; justify-content: space-between;
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+    .progress-bar-bg {
+      height: 8px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: var(--accent-g);
+      border-radius: 999px;
+      width: 0%;
+      transition: width 0.5s ease;
+    }
+
+    .status-log {
+      background: rgba(0,0,0,0.3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+      max-height: 140px;
+      overflow-y: auto;
+      line-height: 1.8;
+    }
+    .status-log .log-line { animation: fadeIn 0.3s ease; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+    .log-ok   { color: var(--success); }
+    .log-warn { color: var(--warn); }
+    .log-err  { color: var(--danger); }
+
+    /* ================================================================
+       RESULTS
+       ================================================================ */
+    #result-section { display: none; }
+    #result-section.show { display: block; }
+
+    .result-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .stat-card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px 14px;
+      text-align: center;
+    }
+    .stat-value {
+      font-size: 26px;
+      font-weight: 700;
+      background: var(--accent-g);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .stat-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .table-wrapper {
+      overflow-x: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th {
+      background: rgba(79,142,247,0.08);
+      padding: 12px 14px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-align: left;
+      white-space: nowrap;
+      border-bottom: 1px solid var(--border);
+    }
+    td {
+      padding: 11px 14px;
+      color: var(--text-primary);
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+
+    .score-chip {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .score-high { background: rgba(34,197,94,0.15);  color: var(--success); }
+    .score-mid  { background: rgba(245,158,11,0.15); color: var(--warn); }
+    .score-low  { background: rgba(239,68,68,0.15);  color: var(--danger); }
+    .score-null { background: rgba(255,255,255,0.06); color: var(--text-muted); }
+
+    /* ================================================================
+       HISTORY
+       ================================================================ */
+    #history-section { margin-top: 20px; }
+    .history-empty {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+      padding: 24px 0;
+    }
+    .history-item {
+      background: rgba(255,255,255,0.02);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      margin-bottom: 12px;
+      transition: border-color 0.2s;
+    }
+    .history-item:hover { border-color: rgba(255,255,255,0.15); }
+    .history-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .history-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .history-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      gap: 14px;
+    }
+    .history-scores {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .history-score-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .history-score-val {
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .delta {
+      font-size: 11px;
+      font-weight: 600;
+      margin-left: 2px;
+    }
+    .delta-up   { color: var(--success); }
+    .delta-down { color: var(--danger); }
+    .delta-same { color: var(--text-muted); }
+    .history-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .btn-sm {
+      padding: 6px 14px;
+      font-size: 11px;
+      border-radius: var(--radius-sm);
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      transition: opacity 0.2s;
+    }
+    .btn-sm:hover { opacity: 0.8; }
+    .btn-download-sm {
+      background: rgba(34,197,94,0.15);
+      color: var(--success);
+      border: 1px solid rgba(34,197,94,0.25);
+    }
+
+    /* ================================================================
+       ALERT / ERROR
+       ================================================================ */
+    .alert {
+      border-radius: var(--radius-sm);
+      padding: 14px 18px;
+      font-size: 13px;
+      margin-bottom: 18px;
+      display: none;
+    }
+    .alert.show { display: block; }
+    .alert-error {
+      background: rgba(239,68,68,0.12);
+      border: 1px solid rgba(239,68,68,0.3);
+      color: #fca5a5;
+    }
+
+    /* ================================================================
+       SPINNER
+       ================================================================ */
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,0.2);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ================================================================
+       FOOTER
+       ================================================================ */
+    .footer {
+      text-align: center;
+      margin-top: 48px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .footer a { color: var(--accent-1); text-decoration: none; }
+  </style>
+  <!-- SheetJS (xlsx.js) – đọc/ghi XLSX hoàn toàn trong trình duyệt, không gửi dữ liệu ra ngoài -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+</head>
+<body data-env-key="{{ 'true' if env_key_configured else 'false' }}">
+
+<div class="wrapper">
+
+  <!-- ── HEADER ── -->
+  <header class="header">
+    <div class="badge">
+      <span class="dot"></span>
+      Powered by RAGAS &amp; OpenAI
+    </div>
+    <h1>AI Chatbot QA Studio</h1>
+    <p>Quy trình 2 bước trong cùng hệ thống: cào dữ liệu trả lời + context từ AI chat, sau đó đánh giá tự động bằng RAGAS.</p>
+  </header>
+
+  <!-- ── ERROR ALERT ── -->
+  <div id="alert-error" class="alert alert-error" role="alert"></div>
+
+  <!-- ── CARD 1: CONFIG ── -->
+  <div class="card">
+    <div class="card-title"><span class="icon">⚙️</span> Cấu hình API</div>
+    <div class="row-2">
+      <div class="form-group">
+        <label for="model-select">Model</label>
+        <select id="model-select">
+          <option value="gpt-4o-mini" selected>gpt-4o-mini (khuyến nghị)</option>
+          <option value="gpt-4-turbo">gpt-4-turbo</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="concurrency">Concurrency (số dòng xử lý song song)</label>
+      <select id="concurrency">
+        <option value="3">3 – Thận trọng (Free tier)</option>
+        <option value="5" selected>5 – Cân bằng (Mặc định)</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- ── CARD 2: CRAWL DATA ── -->
+  <div class="card">
+    <div class="card-title"><span class="icon">🕸️</span> Bước 1: Cào câu trả lời và context</div>
+    <div class="row-2">
+      <div class="form-group">
+        <label for="crawl-access-url">Cổng truy cập (Access URL)</label>
+        <input id="crawl-access-url" type="text" placeholder="http://192.168.1.7/javis/admin" value="http://192.168.1.7/javis/admin" />
+      </div>
+      <div class="form-group">
+        <label for="crawl-target-agent">Target Agent</label>
+        <input id="crawl-target-agent" type="text" placeholder="qwen35" />
+      </div>
+      <div class="form-group">
+        <label for="crawl-username">Username</label>
+        <input id="crawl-username" type="text" placeholder="admin" />
+      </div>
+    </div>
+    <div class="row-2">
+      <div class="form-group">
+        <label for="crawl-password">Password</label>
+        <input id="crawl-password" type="password" placeholder="Nhập password" />
+      </div>
+      <div class="form-group">
+        <label for="crawl-question-file">Question file (.xlsx)</label>
+        <input id="crawl-question-file" type="file" accept=".xlsx" />
+      </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+      <label style="display:flex;gap:8px;align-items:center;margin:0;">
+        <input id="crawl-headless" type="checkbox" checked style="width:auto;appearance:auto;-webkit-appearance:checkbox;" />
+        <span>Run headless</span>
+      </label>
+      <button class="btn btn-secondary btn-inline" type="button" onclick="downloadQuestionTemplate()">Tải template question</button>
+      <button class="btn btn-primary btn-inline" id="crawl-btn" type="button" onclick="startCrawlJob()">Chạy cào dữ liệu</button>
+    </div>
+    <div id="crawl-status" style="margin-top:12px;font-size:13px;color:var(--text-secondary);">Chưa chạy job cào dữ liệu.</div>
+    <div id="crawl-progress-section" style="display:none;margin-top:10px;">
+      <div class="progress-wrap" style="margin-bottom:0;">
+        <div class="progress-label">
+          <span id="crawl-progress-text">Đang khởi tạo job cào...</span>
+          <span id="crawl-progress-pct">0%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="crawl-progress-fill"></div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;">
+      <button class="btn btn-secondary btn-inline" id="crawl-download-btn" type="button" onclick="downloadCrawlOutput()" disabled>Tải output cào dữ liệu</button>
+      <button class="btn btn-secondary btn-inline" id="crawl-use-btn" type="button" onclick="useCrawlOutputForEvaluation()" disabled>Dùng output cho bước đánh giá</button>
+    </div>
+
+    <div style="margin-top:18px;">
+      <div class="card-title" style="margin-bottom:10px;"><span class="icon">🗂️</span> Lịch sử cào dữ liệu (5 lần gần nhất)</div>
+      <div id="crawl-history-list">
+        <div class="history-empty">Chưa có lịch sử cào dữ liệu.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CARD 3: UPLOAD ── -->
+  <div class="card">
+    <div class="card-title"><span class="icon">📂</span> Bước 2: Upload file để đánh giá RAGAS</div>
+
+    <div id="drop-zone"
+         role="button"
+         tabindex="0"
+         aria-label="Upload XLSX file"
+         ondragover="handleDragOver(event)"
+         ondragleave="handleDragLeave(event)"
+         ondrop="handleDrop(event)">
+      <input type="file" id="csv-file" accept=".xlsx" onchange="handleFileSelect(event)" tabindex="-1" />
+      <span class="upload-icon">☁️</span>
+      <div class="upload-title">Kéo thả file XLSX vào đây</div>
+      <div class="upload-sub">hoặc <strong>click để chọn file</strong></div>
+    </div>
+
+    <div id="file-info" class="show" style="display:none">
+      <span>✓</span>
+      <span id="file-name-display"></span>
+      <span id="file-size-display" style="color:var(--text-muted);margin-left:auto"></span>
+    </div>
+
+    <div style="margin-top:12px;display:flex;justify-content:flex-end;">
+      <button class="btn btn-secondary btn-inline" type="button" onclick="downloadInputTemplate()">
+        Tải template
+      </button>
+    </div>
+
+    <div style="margin-top:16px">
+      <div class="card-title" style="margin-bottom:12px"><span class="icon">📊</span> Metrics được đánh giá</div>
+      <div class="metrics-grid">
+        <div class="metric-pill"><span class="check">✓</span> Faithfulness</div>
+        <div class="metric-pill"><span class="check">✓</span> Answer Relevancy</div>
+        <div class="metric-pill"><span class="check">✓</span> Fluency</div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ── EVALUATE BUTTON ── -->
+  <button class="btn btn-primary" id="eval-btn" onclick="startEvaluation()" disabled>
+    <span id="btn-text"> Bắt đầu Đánh giá</span>
+  </button>
+
+  <!-- ── PROGRESS SECTION ── -->
+  <div id="progress-section" class="card" style="margin-top:20px">
+    <div class="card-title"><span class="icon">⏳</span> Đang xử lý…</div>
+    <div class="progress-wrap">
+      <div class="progress-label">
+        <span id="progress-text">Đang khởi tạo…</span>
+        <span id="progress-pct">0%</span>
+      </div>
+      <div class="progress-bar-bg">
+        <div class="progress-bar-fill" id="progress-fill"></div>
+      </div>
+    </div>
+    <div class="status-log" id="status-log"></div>
+  </div>
+
+  <!-- ── RESULT SECTION ── -->
+  <div id="result-section" class="card" style="margin-top:20px">
+    <div class="card-title"><span class="icon">🎯</span> Kết quả Đánh giá</div>
+
+    <div class="result-stats" id="result-stats"></div>
+
+    <div class="table-wrapper">
+      <table id="result-table">
+        <thead id="result-thead"></thead>
+        <tbody id="result-tbody"></tbody>
+      </table>
+    </div>
+
+    <div style="margin-top:20px">
+      <button class="btn btn-secondary" id="download-btn" onclick="downloadResult()">
+         Tải xuống kết quả
+      </button>
+    </div>
+  </div>
+
+  <!-- ── HISTORY SECTION ── -->
+  <div id="history-section" class="card">
+    <div class="card-title"><span class="icon">📋</span> Lịch sử Đánh giá (5 lần gần nhất)</div>
+    <div id="history-list">
+      <div class="history-empty">Chưa có lịch sử đánh giá.</div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    Built with <a href="https://docs.ragas.io" target="_blank" rel="noopener">RAGAS</a>
+    &amp; <a href="https://fastapi.tiangolo.com" target="_blank" rel="noopener">FastAPI</a>
+    · Embedding: BAAI/bge-m3 (local)
+  </footer>
+
+</div>
+
+<!-- ================================================================
+     JAVASCRIPT
+     ================================================================ -->
+<script>
+  /* ───────────────────────────────────────────
+     STATE
+  ─────────────────────────────────────────── */
+  let selectedFile       = null;
+  let resultXlsxBuffer   = null;   // ArrayBuffer của file XLSX tải về
+  let resultFilename     = 'ragas_result.xlsx';
+  let crawlJobId         = null;
+  let crawlPollTimer     = null;
+  let crawlOutputBuffer  = null;
+  let crawlOutputName    = 'crawl_output.xlsx';
+
+  /* ───────────────────────────────────────────
+     DRAG & DROP
+  ─────────────────────────────────────────── */
+  function handleDragOver(e) {
+    e.preventDefault();
+    document.getElementById('drop-zone').classList.add('drag-over');
+  }
+  function handleDragLeave(e) {
+    document.getElementById('drop-zone').classList.remove('drag-over');
+  }
+  function handleDrop(e) {
+    e.preventDefault();
+    const zone = document.getElementById('drop-zone');
+    zone.classList.remove('drag-over');
+    const files = e.dataTransfer.files;
+    if (files && files.length > 0) applyFile(files[0]);
+  }
+  function handleFileSelect(e) {
+    if (e.target.files && e.target.files.length > 0) applyFile(e.target.files[0]);
+  }
+
+  function applyFile(file) {
+    if (!file.name.toLowerCase().endsWith('.xlsx')) {
+      showError('⛔ Chỉ chấp nhận file .xlsx');
+      return;
+    }
+    selectedFile = file;
+    const zone = document.getElementById('drop-zone');
+    zone.classList.add('has-file');
+
+    const fi = document.getElementById('file-info');
+    document.getElementById('file-name-display').textContent = file.name;
+    document.getElementById('file-size-display').textContent = formatBytes(file.size);
+    fi.classList.add('show');
+    fi.style.display = 'flex';
+
+    checkReady();
+    hideError();
+  }
+
+  function formatBytes(bytes) {
+    if (bytes < 1024)        return bytes + ' B';
+    if (bytes < 1048576)     return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1048576).toFixed(1) + ' MB';
+  }
+
+  /* ───────────────────────────────────────────
+     FORM READINESS
+  ─────────────────────────────────────────── */
+  function checkReady() {
+    const btn  = document.getElementById('eval-btn');
+    btn.disabled = !selectedFile;
+  }
+
+  function setCrawlStatus(text, isError = false) {
+    const el = document.getElementById('crawl-status');
+    el.textContent = text;
+    el.style.color = isError ? 'var(--danger)' : 'var(--text-secondary)';
+  }
+
+  function stopCrawlPolling() {
+    if (crawlPollTimer) {
+      clearInterval(crawlPollTimer);
+      crawlPollTimer = null;
+    }
+  }
+
+  function showCrawlProgress() {
+    const section = document.getElementById('crawl-progress-section');
+    section.style.display = 'block';
+  }
+
+  function hideCrawlProgress() {
+    const section = document.getElementById('crawl-progress-section');
+    section.style.display = 'none';
+  }
+
+  function setCrawlProgressUI(current, total, label) {
+    const safeCurrent = Number.isFinite(current) ? current : 0;
+    const safeTotal = Number.isFinite(total) && total > 0 ? total : 0;
+    const pct = safeTotal > 0 ? Math.min(100, Math.max(0, Math.round((safeCurrent / safeTotal) * 100))) : 0;
+    document.getElementById('crawl-progress-fill').style.width = pct + '%';
+    document.getElementById('crawl-progress-pct').textContent = pct + '%';
+    if (label) {
+      document.getElementById('crawl-progress-text').textContent = label;
+    } else if (safeTotal > 0) {
+      document.getElementById('crawl-progress-text').textContent = `${safeCurrent}/${safeTotal} câu hỏi`;
+    } else {
+      document.getElementById('crawl-progress-text').textContent = 'Đang khởi tạo job cào...';
+    }
+  }
+
+  async function downloadQuestionTemplate() {
+    try {
+      const resp = await fetch('/template/questions');
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const arrayBuffer = await resp.arrayBuffer();
+      const blob = new Blob([arrayBuffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'crawl_question_template.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      showError('Không tải được template question: ' + e.message);
+    }
+  }
+
+  async function startCrawlJob() {
+    hideError();
+    stopCrawlPolling();
+
+    const targetAgent = document.getElementById('crawl-target-agent').value.trim();
+    const accessUrl = document.getElementById('crawl-access-url').value.trim();
+    const username = document.getElementById('crawl-username').value.trim();
+    const password = document.getElementById('crawl-password').value;
+    const headless = document.getElementById('crawl-headless').checked;
+    const fileInput = document.getElementById('crawl-question-file');
+    const file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+
+    if (!accessUrl) { showError('Vui lòng nhập cổng truy cập (Access URL).'); return; }
+    if (!targetAgent) { showError('Vui lòng nhập Target Agent.'); return; }
+    if (!file) { showError('Vui lòng chọn file question (.xlsx).'); return; }
+
+    const payload = new FormData();
+    payload.append('access_url', accessUrl);
+    payload.append('target_agent', targetAgent);
+    payload.append('username', username);
+    payload.append('password', password);
+    payload.append('headless', headless ? 'true' : 'false');
+    payload.append('question_file', file);
+
+    document.getElementById('crawl-btn').disabled = true;
+    document.getElementById('crawl-download-btn').disabled = true;
+    document.getElementById('crawl-use-btn').disabled = true;
+    crawlOutputBuffer = null;
+    showCrawlProgress();
+    setCrawlProgressUI(0, 0, 'Đang gửi job cào dữ liệu...');
+    setCrawlStatus('Đang gửi job cào dữ liệu...');
+
+    try {
+      const resp = await fetch('/crawl/jobs', { method: 'POST', body: payload });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+      crawlJobId = data.job_id;
+      setCrawlStatus(`Job ${crawlJobId} đã tạo, đang xử lý...`);
+      setCrawlProgressUI(0, 0, `Job ${crawlJobId} đã tạo, đang xử lý...`);
+      startCrawlPolling();
+    } catch (e) {
+      document.getElementById('crawl-btn').disabled = false;
+      hideCrawlProgress();
+      setCrawlStatus('Tạo job thất bại: ' + e.message, true);
+    }
+  }
+
+  function startCrawlPolling() {
+    stopCrawlPolling();
+    crawlPollTimer = setInterval(async () => {
+      if (!crawlJobId) return;
+      try {
+        const resp = await fetch(`/crawl/jobs/${crawlJobId}`);
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+
+        const message = data.message ? ` - ${data.message}` : '';
+        setCrawlStatus(`Trạng thái: ${data.status || 'unknown'}${message}`);
+
+        const totalQuestions = Number(data.total_questions || 0);
+        const progress = Number(data.progress || 0);
+        if (data.status === 'completed') {
+          setCrawlProgressUI(totalQuestions || progress || 1, totalQuestions || progress || 1, 'Hoàn thành cào dữ liệu');
+        } else if (data.status === 'failed') {
+          setCrawlProgressUI(progress, totalQuestions, data.message || 'Cào dữ liệu thất bại');
+        } else {
+          const label = totalQuestions > 0
+            ? `Đang xử lý ${Math.min(progress, totalQuestions)}/${totalQuestions} câu hỏi`
+            : (data.message || 'Đang xử lý cào dữ liệu...');
+          setCrawlProgressUI(progress, totalQuestions, label);
+        }
+
+        if (data.status === 'completed') {
+          stopCrawlPolling();
+          document.getElementById('crawl-btn').disabled = false;
+          document.getElementById('crawl-download-btn').disabled = false;
+          await preloadCrawlOutput();
+          document.getElementById('crawl-use-btn').disabled = !crawlOutputBuffer;
+          loadCrawlHistory();
+        } else if (data.status === 'failed') {
+          stopCrawlPolling();
+          document.getElementById('crawl-btn').disabled = false;
+          setCrawlStatus(`Job thất bại: ${data.message || 'Unknown error'}`, true);
+          loadCrawlHistory();
+        }
+      } catch (e) {
+        stopCrawlPolling();
+        document.getElementById('crawl-btn').disabled = false;
+        hideCrawlProgress();
+        setCrawlStatus('Polling lỗi: ' + e.message, true);
+      }
+    }, 2000);
+  }
+
+  async function preloadCrawlOutput() {
+    if (!crawlJobId) return;
+    const resp = await fetch(`/crawl/jobs/${crawlJobId}/download`);
+    if (!resp.ok) throw new Error(`Không tải được output crawl (HTTP ${resp.status})`);
+    crawlOutputBuffer = await resp.arrayBuffer();
+    const cdHeader = resp.headers.get('Content-Disposition') || '';
+    const fnMatch = cdHeader.match(/filename="?([^\"]+)"?/);
+    crawlOutputName = fnMatch ? fnMatch[1] : 'crawl_output.xlsx';
+  }
+
+  async function downloadCrawlOutput() {
+    try {
+      if (!crawlOutputBuffer) await preloadCrawlOutput();
+      if (!crawlOutputBuffer) return;
+
+      const blob = new Blob([crawlOutputBuffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = crawlOutputName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      showError('Không tải được output crawl: ' + e.message);
+    }
+  }
+
+  function useCrawlOutputForEvaluation() {
+    if (!crawlOutputBuffer) {
+      showError('Chưa có output crawl để dùng cho bước đánh giá.');
+      return;
+    }
+    const blob = new Blob([crawlOutputBuffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+    const name = crawlOutputName || 'crawl_output.xlsx';
+    selectedFile = new File([blob], name, {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+
+    const zone = document.getElementById('drop-zone');
+    zone.classList.add('has-file');
+
+    const fi = document.getElementById('file-info');
+    document.getElementById('file-name-display').textContent = selectedFile.name;
+    document.getElementById('file-size-display').textContent = formatBytes(selectedFile.size);
+    fi.classList.add('show');
+    fi.style.display = 'flex';
+
+    checkReady();
+    setCrawlStatus('Output crawl đã gắn vào bước đánh giá. Bạn có thể bấm Bắt đầu Đánh giá.');
+  }
+
+  /* ───────────────────────────────────────────
+     EVALUATION
+  ─────────────────────────────────────────── */
+  async function startEvaluation() {
+    hideError();
+    clearResults();
+
+    const model       = document.getElementById('model-select').value;
+    const concurrency = parseInt(document.getElementById('concurrency').value, 10);
+
+    if (!selectedFile) { showError('Vui lòng chọn file XLSX!'); return; }
+
+    setLoading(true);
+    showProgress();
+    logLine('Đang gửi file lên server…', 'log-ok');
+
+    const formData = new FormData();
+    formData.append('file',        selectedFile);
+    formData.append('model',       model);
+    formData.append('concurrency', concurrency);
+
+    try {
+      /* ── Bước 1: POST → nhận job_id ngay lập tức ── */
+      const response = await fetch('/evaluate', { method: 'POST', body: formData });
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({ detail: 'Lỗi không xác định từ server.' }));
+        throw new Error(errData.detail || `HTTP ${response.status}`);
+      }
+      const { job_id, total } = await response.json();
+      logLine(` Job khởi tạo thành công (${total} dòng). Bắt đầu xử lý…`, 'log-ok');
+
+      /* ── Bước 2: Theo dõi tiến trình qua SSE, rồi tải kết quả ── */
+      await trackProgress(job_id, total);
+
+    } catch (err) {
+      logLine('❌ Lỗi: ' + err.message, 'log-err');
+      showError('❌ ' + err.message);
+      setLoading(false);
+    }
+  }
+
+  /* Lắng nghe SSE /progress/{job_id} cho đến khi done */
+  function trackProgress(job_id, total) {
+    return new Promise((resolve, reject) => {
+      const source = new EventSource(`/progress/${job_id}`);
+
+      source.onmessage = async function (e) {
+        const data = JSON.parse(e.data);
+        const prog = data.progress || 0;
+        const tot  = data.total    || total;
+        setProgressUI(prog, tot, `${prog} / ${tot} dòng xử lý…`);
+
+        if (data.error) {
+          source.close();
+          setLoading(false);
+          logLine('❌ Lỗi server: ' + data.error, 'log-err');
+          showError('❌ ' + data.error);
+          reject(new Error(data.error));
+          return;
+        }
+
+        if (data.done) {
+          source.close();
+          setProgressUI(tot, tot, 'Hoàn thành! Đang tải kết quả…');
+          logLine(' Đánh giá hoàn tất! Đang tải kết quả…', 'log-ok');
+          try {
+            await downloadAndRender(job_id);
+            resolve();
+          } catch (err) {
+            reject(err);
+          }
+        }
+      };
+
+      source.onerror = function () {
+        source.close();
+        reject(new Error('Mất kết nối SSE với server.'));
+      };
+    });
+  }
+
+  /* Tải XLSX từ /download/{job_id} và hiển thị kết quả */
+  async function downloadAndRender(job_id) {
+    const resp = await fetch(`/download/${job_id}`);
+    if (!resp.ok) {
+      const errData = await resp.json().catch(() => ({ detail: 'Lỗi tải kết quả.' }));
+      throw new Error(errData.detail || `HTTP ${resp.status}`);
+    }
+    const arrayBuffer = await resp.arrayBuffer();
+    const cdHeader    = resp.headers.get('Content-Disposition') || '';
+    const fnMatch     = cdHeader.match(/filename="?([^"]+)"?/);
+    resultFilename    = fnMatch ? fnMatch[1] : 'ragas_result.xlsx';
+    resultXlsxBuffer  = arrayBuffer;
+
+    setProgressUI(100, 100, 'Hoàn thành!');
+    logLine(' Kết quả đã sẵn sàng. Đang hiển thị preview…', 'log-ok');
+
+    // Phân tích XLSX với SheetJS (toàn bộ xử lý trên trình duyệt, không gửi API)
+    const wb   = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
+    const ws   = wb.Sheets[wb.SheetNames[0]];
+    // header:1 = hàng đầu tiên là mảng tiêu đề, defval='' thay thế ô trống
+    const data = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+
+    renderResults(data);
+    setLoading(false);
+
+    // Refresh history after new evaluation
+    loadHistory();
+  }
+
+  /* ───────────────────────────────────────────
+     PROGRESS UI
+  ─────────────────────────────────────────── */
+  function showProgress() {
+    document.getElementById('progress-section').classList.add('show');
+    document.getElementById('progress-section').style.display = 'block';
+  }
+  function setProgressUI(current, total, label) {
+    const pct  = total > 0 ? Math.round((current / total) * 100) : 0;
+    document.getElementById('progress-fill').style.width = pct + '%';
+    document.getElementById('progress-pct').textContent  = pct + '%';
+    document.getElementById('progress-text').textContent = label || `${current} / ${total} dòng`;
+  }
+  function logLine(msg, cls='') {
+    const log  = document.getElementById('status-log');
+    const line = document.createElement('div');
+    line.className = 'log-line ' + cls;
+    line.textContent = '[' + new Date().toLocaleTimeString('vi-VN') + '] ' + msg;
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  /* ───────────────────────────────────────────
+     RENDER RESULTS
+  ─────────────────────────────────────────── */
+  const SCORE_COLS = [
+    'Faithfulness_Score','Answer_Relevancy_Score','Fluency_Score'
+  ];
+
+  // data: mảng 2 chiều từ SheetJS sheet_to_json({header:1})
+  // data[0] = hàng tiêu đề, data[1..] = các hàng dữ liệu
+  function renderResults(data) {
+    if (!data || data.length < 2) return;
+    const headers = data[0].map(h => String(h));
+    const rows    = data.slice(1).map(r => {
+      const obj = {};
+      headers.forEach((h, i) => obj[h] = r[i] !== undefined ? String(r[i]) : '');
+      return obj;
+    });
+
+    /* ── Stats ── */
+    const statsEl = document.getElementById('result-stats');
+    statsEl.innerHTML = '';
+
+    const avgDef = [
+      { col: 'Faithfulness_Score',     label: 'Faithfulness' },
+      { col: 'Answer_Relevancy_Score', label: 'Ans. Relevancy' },
+      { col: 'Fluency_Score',          label: 'Fluency' },
+    ];
+
+    avgDef.forEach(({ col, label }) => {
+      const vals = rows.map(r => parseFloat(r[col])).filter(v => !isNaN(v));
+      const avg  = vals.length ? (vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(3) : 'N/A';
+      statsEl.innerHTML += `
+        <div class="stat-card">
+          <div class="stat-value">${avg}</div>
+          <div class="stat-label">${label}</div>
+        </div>`;
+    });
+
+    // Row count stat
+    statsEl.innerHTML += `
+      <div class="stat-card">
+        <div class="stat-value">${rows.length}</div>
+        <div class="stat-label">Tổng dòng</div>
+      </div>`;
+
+    /* ── Table (preview max 50 dòng) ── */
+    const PREVIEW_COLS = [
+      'question','answer',
+      'context_1','context_2','context_3','context_4','context_5',
+      'Faithfulness_Score',
+      'Answer_Relevancy_Score',
+      'Fluency_Score','Fluency_Score_Reason'
+    ].filter(c => headers.includes(c));
+
+    const thead = document.getElementById('result-thead');
+    const tbody = document.getElementById('result-tbody');
+    thead.innerHTML = '<tr>' + PREVIEW_COLS.map(h=>`<th>${h}</th>`).join('') + '</tr>';
+
+    tbody.innerHTML = '';
+    const previewRows = rows.slice(0, 50);
+    previewRows.forEach(row => {
+      const tr = document.createElement('tr');
+      PREVIEW_COLS.forEach(col => {
+        const td  = document.createElement('td');
+        const val = row[col];
+        if (SCORE_COLS.includes(col)) {
+          td.innerHTML = scoreChip(val);
+        } else {
+          td.textContent = val || '—';
+          td.title = val || '';
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+
+    /* ── Show result section ── */
+    const section = document.getElementById('result-section');
+    section.style.display = 'block';
+    section.classList.add('show');
+    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    logLine(` Hiển thị preview ${previewRows.length}/${rows.length} dòng.`, 'log-ok');
+  }
+
+  function scoreChip(val) {
+    const n = parseFloat(val);
+    if (isNaN(n)) return `<span class="score-chip score-null">N/A</span>`;
+    if (n >= 0.7) return `<span class="score-chip score-high">${n.toFixed(3)}</span>`;
+    if (n >= 0.4) return `<span class="score-chip score-mid">${n.toFixed(3)}</span>`;
+    return             `<span class="score-chip score-low">${n.toFixed(3)}</span>`;
+  }
+
+  /* ───────────────────────────────────────────
+     DOWNLOAD
+  ─────────────────────────────────────────── */
+  async function downloadInputTemplate() {
+    try {
+      const resp = await fetch('/template/input');
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({ detail: 'Không tải được template.' }));
+        throw new Error(errData.detail || `HTTP ${resp.status}`);
+      }
+
+      const arrayBuffer = await resp.arrayBuffer();
+      const cdHeader = resp.headers.get('Content-Disposition') || '';
+      const fnMatch = cdHeader.match(/filename="?([^\"]+)"?/);
+      const filename = fnMatch ? fnMatch[1] : 'ragas_input_template.xlsx';
+
+      const blob = new Blob([arrayBuffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      showError('Lỗi tải template: ' + e.message);
+    }
+  }
+
+  function downloadResult() {
+    if (!resultXlsxBuffer) return;
+    const blob = new Blob([resultXlsxBuffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = resultFilename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  /* ───────────────────────────────────────────
+     UI HELPERS
+  ─────────────────────────────────────────── */
+  function setLoading(loading) {
+    const btn     = document.getElementById('eval-btn');
+    const btnText = document.getElementById('btn-text');
+    btn.disabled  = loading;
+    if (loading) {
+      btnText.innerHTML = '<span class="spinner"></span> Đang đánh giá…';
+    } else {
+      btnText.innerHTML = '⚡ Bắt đầu Đánh giá';
+      checkReady();
+    }
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('alert-error');
+    el.textContent = msg;
+    el.classList.add('show');
+    el.style.display = 'block';
+    el.scrollIntoView({ behavior: 'smooth' });
+  }
+  function hideError() {
+    const el = document.getElementById('alert-error');
+    el.classList.remove('show');
+    el.style.display = 'none';
+  }
+
+  function clearResults() {
+    const rs = document.getElementById('result-section');
+    rs.classList.remove('show');
+    rs.style.display = 'none';
+    document.getElementById('result-stats').innerHTML = '';
+    document.getElementById('result-thead').innerHTML = '';
+    document.getElementById('result-tbody').innerHTML = '';
+    document.getElementById('status-log').innerHTML = '';
+    document.getElementById('progress-fill').style.width = '0%';
+    document.getElementById('progress-pct').textContent  = '0%';
+    resultXlsxBuffer = null;
+  }
+
+  /* Keyboard accessible drop-zone */
+  document.getElementById('drop-zone').addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      document.getElementById('csv-file').click();
+    }
+  });
+
+  /* ───────────────────────────────────────────
+     HISTORY
+  ─────────────────────────────────────────── */
+  async function loadCrawlHistory() {
+    try {
+      const resp = await fetch('/crawl/history');
+      if (!resp.ok) return;
+      const items = await resp.json();
+      renderCrawlHistory(items);
+    } catch (e) { /* silent */ }
+  }
+
+  function renderCrawlHistory(items) {
+    const container = document.getElementById('crawl-history-list');
+    if (!items || items.length === 0) {
+      container.innerHTML = '<div class="history-empty">Chưa có lịch sử cào dữ liệu.</div>';
+      return;
+    }
+
+    let html = '';
+    items.forEach(item => {
+      const completedAt = item.completed_at ? new Date(item.completed_at.replace(' ', 'T')) : null;
+      const timeStr = completedAt && !isNaN(completedAt)
+        ? completedAt.toLocaleString('vi-VN', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' })
+        : (item.completed_at || 'N/A');
+
+      const outputName = item.output_name || 'crawl_output.xlsx';
+      const rowsLabel = item.row_count != null ? `${item.row_count} dòng` : 'N/A dòng';
+      const agentName = item.target_agent || 'N/A';
+      const accessUrl = item.access_url || 'N/A';
+
+      html += `
+        <div class="history-item">
+          <div class="history-header">
+            <div>
+              <div class="history-title">${escapeHtml(outputName)}</div>
+              <div class="history-meta">
+                <span>${escapeHtml(timeStr)}</span>
+                <span>📊 ${escapeHtml(rowsLabel)}</span>
+                <span>🤖 ${escapeHtml(agentName)}</span>
+                <span>🌐 ${escapeHtml(accessUrl)}</span>
+              </div>
+            </div>
+            <div class="history-actions">
+              <button class="btn-sm btn-download-sm" onclick="downloadCrawlHistory('${item.id}')"> Tải XLSX</button>
+            </div>
+          </div>
+        </div>`;
+    });
+
+    container.innerHTML = html;
+  }
+
+  async function downloadCrawlHistory(jobId) {
+    try {
+      const resp = await fetch(`/crawl/jobs/${jobId}/download`);
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        showError(data.detail || 'Không thể tải file lịch sử cào dữ liệu.');
+        return;
+      }
+
+      const arrayBuffer = await resp.arrayBuffer();
+      const cdHeader = resp.headers.get('Content-Disposition') || '';
+      const fnMatch  = cdHeader.match(/filename="?([^\"]+)"?/);
+      const filename = fnMatch ? fnMatch[1] : 'crawl_output.xlsx';
+      const blob = new Blob([arrayBuffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      showError('Lỗi khi tải file lịch sử cào dữ liệu: ' + e.message);
+    }
+  }
+
+  async function loadHistory() {
+    try {
+      const resp = await fetch('/history');
+      if (!resp.ok) return;
+      const items = await resp.json();
+      renderHistory(items);
+    } catch (e) { /* silent */ }
+  }
+
+  function renderHistory(items) {
+    const container = document.getElementById('history-list');
+    if (!items || items.length === 0) {
+      container.innerHTML = '<div class="history-empty">Chưa có lịch sử đánh giá.</div>';
+      return;
+    }
+
+    const scoreLabels = {
+      'Faithfulness_Score': 'Faithfulness',
+      'Answer_Relevancy_Score': 'Ans. Relevancy',
+      'Fluency_Score': 'Fluency',
+    };
+
+    let html = '';
+    items.forEach((item, idx) => {
+      const prev = items[idx + 1] || null; // entry cũ hơn (để tính delta)
+      const ts = new Date(item.timestamp);
+      const timeStr = ts.toLocaleString('vi-VN', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+
+      let scoresHtml = '';
+      for (const [col, label] of Object.entries(scoreLabels)) {
+        const val = item.averages[col];
+        const valStr = val !== null && val !== undefined ? parseFloat(val).toFixed(3) : 'N/A';
+        let deltaHtml = '';
+        if (prev && prev.averages[col] != null && val != null) {
+          const diff = val - prev.averages[col];
+          if (Math.abs(diff) < 0.0005) {
+            deltaHtml = '<span class="delta delta-same">—</span>';
+          } else if (diff > 0) {
+            deltaHtml = `<span class="delta delta-up">▲ +${diff.toFixed(3)}</span>`;
+          } else {
+            deltaHtml = `<span class="delta delta-down">▼ ${diff.toFixed(3)}</span>`;
+          }
+        }
+        const chipClass = val >= 0.7 ? 'score-high' : val >= 0.4 ? 'score-mid' : val != null ? 'score-low' : 'score-null';
+        scoresHtml += `
+          <div class="history-score-item">
+            <span style="color:var(--text-muted)">${label}:</span>
+            <span class="history-score-val score-chip ${chipClass}">${valStr}</span>
+            ${deltaHtml}
+          </div>`;
+      }
+
+      html += `
+        <div class="history-item">
+          <div class="history-header">
+            <div>
+              <div class="history-title">${escapeHtml(item.filename)}</div>
+              <div class="history-meta">
+                <span>${timeStr}</span>
+                <span>📊 ${item.row_count} dòng</span>
+                <span>🤖 ${escapeHtml(item.model)}</span>
+              </div>
+            </div>
+            <div class="history-actions">
+              <button class="btn-sm btn-download-sm" onclick="downloadHistory('${item.id}')"> Tải XLSX</button>
+            </div>
+          </div>
+          <div class="history-scores">${scoresHtml}</div>
+        </div>`;
+    });
+
+    container.innerHTML = html;
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str || '';
+    return div.innerHTML;
+  }
+
+  async function downloadHistory(historyId) {
+    try {
+      const resp = await fetch(`/history/${historyId}/download`);
+      if (!resp.ok) { showError('Không thể tải file lịch sử.'); return; }
+      const arrayBuffer = await resp.arrayBuffer();
+      const cdHeader = resp.headers.get('Content-Disposition') || '';
+      const fnMatch  = cdHeader.match(/filename="?([^"]+)"?/);
+      const filename = fnMatch ? fnMatch[1] : 'ragas_result.xlsx';
+      const blob = new Blob([arrayBuffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const url = URL.createObjectURL(blob);
+      const a   = document.createElement('a');
+      a.href     = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      showError('Lỗi khi tải file: ' + e.message);
+    }
+  }
+
+  // Load history on page load
+  loadCrawlHistory();
+  loadHistory();
+</script>
+</body>
+</html>

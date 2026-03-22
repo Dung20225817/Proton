@@ -1,0 +1,29 @@
+version: "3.9"
+
+services:
+  ragas:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ragas-evaluator
+    image: ragas-evaluator:latest
+    ports:
+      - "8000:8000"
+    environment:
+      # API key: ưu tiên giá trị từ file .env trên host
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL:   ${OPENAI_MODEL:-gpt-4o-mini}
+    volumes:
+      # Cache embedding model – tránh download lại khi restart container
+      - hf_cache:/app/.cache/huggingface
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  hf_cache:
+    driver: local
